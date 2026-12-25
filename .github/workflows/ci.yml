@@ -1,4 +1,3 @@
-# Written in wave 1 (the web job in wave 2) and not run yet: the repository has no remote.
 # The jobs call the same Makefile targets a developer uses, so what passes locally is what
 # CI checks.
 name: ci
@@ -47,7 +46,7 @@ jobs:
       - run: make test
 
   # The dashboard: lint, typecheck, unit tests and production build. It needs no pipeline:
-  # the build ships the recorded session of web/public/recorded/. Added in wave 2, not run yet.
+  # the build ships the recorded session of web/public/recorded/.
   web:
     runs-on: ubuntu-latest
     timeout-minutes: 15

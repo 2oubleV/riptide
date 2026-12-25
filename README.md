@@ -10,10 +10,21 @@
 > chiffres ci-dessous sont mesurés, pas annoncés. Un tableau de bord Next.js (`web/`) montre les
 > bougies qui se construisent en direct, l'écart entre plateformes et les mesures du pipeline ;
 > quand le pipeline n'est pas joignable, il affiche une session enregistrée et le dit.
+>
+> Dépôt : https://github.com/2oubleV/riptide. Tableau de bord en ligne :
+> https://riptide-streaming.vercel.app. Le site public est construit sans passerelle (aucun
+> pipeline n'est hébergé) : il affiche uniquement la session enregistrée, et l'indique sur
+> chaque page.
 
 Real time streaming pipeline over public crypto market data: Redpanda, Flink SQL, ClickHouse,
 a FastAPI gateway and a Next.js dashboard. It reads public trades only. It never places an
 order and needs no API key, account or wallet. Nothing in it is a trading signal.
+
+- Repository: https://github.com/2oubleV/riptide
+- Dashboard online: https://riptide-streaming.vercel.app. The public site is built without a
+  gateway (the pipeline is not hosted anywhere), so it shows a recorded session only and says
+  so on every page. The live state in the picture below needs the pipeline running on your
+  machine.
 
 ![Live market page: candles of BTC-USDT building from the stream](docs/screenshots/live-market.png)
 
@@ -68,18 +79,22 @@ the stream testable (tests, CI) and what feeds the dashboard offline.
 `web/` is a Next.js app (App Router, TypeScript strict, Tailwind CSS) that talks to the
 gateway and to nothing else: no account, no analytics, no third party script.
 
-What serves it at run time: two processes. A Next.js server (`next start`, Node) that only
-hands out files: the four pages are static HTML prerendered at build time (none is rendered
-on demand, the server reads no data and calls nothing), next to the JSON files of the
-recorded session. And the gateway (FastAPI, in Docker), which the browser calls directly for
-every figure, over REST and one server sent events connection.
+What serves it at run time, on a development machine: two processes. A Next.js server
+(`next start`, Node) that only hands out files: the four pages are static HTML prerendered at
+build time (none is rendered on demand, the server reads no data and calls nothing), next to
+the JSON files of the recorded session. And the gateway (FastAPI, in Docker), which the
+browser calls directly for every figure, over REST and one server sent events connection.
+
+The public site (https://riptide-streaming.vercel.app) is the same code, built by Vercel from
+this repository with `NEXT_PUBLIC_API_BASE_URL=none`. No gateway is hosted: every figure there
+comes from the recorded session, and the page says so.
 
 | Page | What it shows |
 |---|---|
 | Live market (`/`) | Candlesticks of one of the 11 markets, 1 s or 1 min, building from the stream as Flink closes each candle. The open minute is marked as not final, a window without a trade has no candle. Volume split by the side of the taker, the trade tape, and the anomaly flags with the rule the gateway states. |
 | Cross exchange gap (`/spread`) | For BTC, ETH, SOL and XRP, the per second gap between Coinbase (USD) and Binance (USDT) in basis points, next to the USDT-USD basis that explains most of it. The page says in plain words why this is not an arbitrage signal. |
 | Pipeline (`/pipeline`) | Trades per second in total and per exchange, latency p50 and p99 with the gateway's definition and the part the pipeline owns, consumer lag, watermark delay per partition, checkpoints, late trades, collector reconnections and gaps, data freshness. A value the gateway returns as null is shown as unknown, not as zero. |
-| Architecture (`/architecture`) | The diagram, the main decisions with their reasons, the measured numbers, the limits and what never ran. |
+| Architecture (`/architecture`) | The diagram, the main decisions with their reasons, the measured numbers, the limits, what is online and what never ran. |
 
 Under the navigation, a provenance strip follows the pipeline (exchanges, collector,
 Redpanda, Flink, ClickHouse, gateway) with one real figure per stage and the state of the
@@ -88,7 +103,7 @@ data.
 | | |
 |---|---|
 | ![Cross exchange gap](docs/screenshots/live-spread.png) | ![Pipeline](docs/screenshots/live-pipeline.png) |
-| ![1 minute candles of BTC-USDT](docs/screenshots/live-market-1m.png) | ![Architecture](docs/screenshots/live-architecture.png) |
+| ![1 minute candles of BTC-USDT](docs/screenshots/live-market-1m.png) | ![Architecture page, recorded state](docs/screenshots/recorded-architecture.png) |
 
 ### Three states, never confused
 
@@ -139,7 +154,12 @@ once with `cd web && pnpm exec playwright install chromium`.
 
 ### Deploying the dashboard
 
-The site has only run locally (see Limits); this is what a deployment has to set.
+This is how the public site, https://riptide-streaming.vercel.app, is set up: a Vercel project
+(Hobby plan) whose root is `web`, Node 24.x, built from GitHub on every push to `main`, with
+`NEXT_PUBLIC_API_BASE_URL=none` and the optional link variables of `web/.env.example`. With
+`none` the site shows the recorded session only, and its notice reads "Recorded session, not a
+live feed. This site is published without a gateway." A deployment with a gateway has not
+been done (see Limits). What any deployment has to set:
 
 - `NEXT_PUBLIC_API_BASE_URL` is compiled into the pages, so it is chosen at build time: the
   `https` URL of a gateway the visitors' browsers can reach, or `none` for a site that only
@@ -264,10 +284,24 @@ The Flink UI is on http://127.0.0.1:9201.
 - Single node everywhere, replication factor 1. Missed trades are counted, not backfilled.
 - The exchange to collector latency includes the clock offset between the exchange and the
   host.
-- `deploy/` has never run on a server and the CI workflow has never run (the repository has
-  no remote).
-- The dashboard has only run locally. Its live behaviour was checked against replays of the
-  capture, with headless Chromium, not against a long live session.
+- `deploy/` has never run on a server: no VPS exists, and the gateway has never run on a
+  public host.
+- The CI workflow has run twice on GitHub, both on 2026-12-25, and that is its whole history.
+  The first run failed before any step: the `lint` and `unit` jobs could not resolve
+  `astral-sh/setup-uv@v10`, a floating tag that action does not publish. With the action
+  pinned to the commit of v10.4.2, the second run passed, all four jobs: lint 9 s, unit 13 s,
+  web 38 s (`make web-check`), replay-integration 105 s (`make demo` with Docker on
+  `ubuntu-latest`: the stack, the replay of the capture and the comparison with the Python
+  reference, then `make down`).
+- The dashboard is online at https://riptide-streaming.vercel.app, built without a gateway: it
+  shows the recorded session only. Checked on that host on 2026-12-25: the four pages answer
+  200; 16 loads in headless Chromium (4 pages, 375 and 1440 px, light and dark) with no
+  horizontal overflow and no console message; the home page looked at in a real browser; 119
+  requests counted over the four pages by a script outside the repository, all of them to the
+  site's own host, none failed. Not checked on that host: Firefox, Safari, a touch device.
+- The live and stale states of the dashboard have only run on the development machine. They
+  were checked against replays of the capture, with headless Chromium, not against a long
+  live session, and never on a public host or over https.
 - When a gateway is configured but down, the browser itself writes one failed request in its
   console when the site loads, and one more every 30 s while the tab stays open (the probe
   that brings the site back to live). No script can silence a line the browser logs. A site
@@ -286,7 +320,7 @@ pipeline/tools/       readiness check, live report
 pipeline/tests/       unit tests, and integration tests against the running stack
 captures/             recorded frames from both exchanges
 infra/                local Docker Compose stack
-deploy/               production compose file, Caddyfile, hardening checklist (not deployed)
+deploy/               production compose file, Caddyfile, hardening checklist (never run on a server)
 web/                  the dashboard: Next.js app, recorded session, screenshot and check scripts
 docs/                 SPEC.md, DECISIONS.md, API.md, DESIGN.md, screenshots
 ```
@@ -303,6 +337,8 @@ docs/                 SPEC.md, DECISIONS.md, API.md, DESIGN.md, screenshots
 
 ## Status
 
-Wave 1 (the pipeline) and wave 2 (the dashboard) are complete. Not done: deployment (the
-files in `deploy/` are written but have never run on a server), CI has not run yet, no soak
-test and no automated failure injection. See "Known limits" in the decisions document.
+Wave 1 (the pipeline) and wave 2 (the dashboard) are complete. As of 2026-12-25 the
+repository is public, the CI has run twice (once green) and the dashboard is online with its
+recorded session. Not done: hosting the pipeline (the files in `deploy/` are written but have
+never run on a server, so the public site has no gateway and no live state), no soak test and
+no automated failure injection. See "Known limits" in the decisions document.

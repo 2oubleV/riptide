@@ -8,7 +8,7 @@ import { PageHeader, Section } from "@/components/page-header";
 export const metadata: Metadata = {
   title: "Architecture",
   description:
-    "How Riptide is built: exchanges, collector, Redpanda, Flink SQL, ClickHouse, gateway, dashboard. The main decisions with their reasons, the measured numbers, the limits and what never ran.",
+    "How Riptide is built: exchanges, collector, Redpanda, Flink SQL, ClickHouse, gateway, dashboard. The main decisions with their reasons, the measured numbers, the limits, what is online and what never ran.",
 };
 
 function Decision({ title, id, children }: { title: string; id?: string; children: ReactNode }) {
@@ -357,42 +357,66 @@ export default function Page() {
         </ul>
       </Section>
 
-      <Section title="What never ran" id="never-ran">
+      <Section title="What is online, and what never ran" id="never-ran">
         <ul className="max-w-[58ch] list-disc space-y-2 pl-5 text-body">
           <li>
-            <code>deploy/</code>: the production compose file, the Caddy configuration and the
-            hardening checklist are written. The compose file passes{" "}
-            <code>docker compose config</code>. None of it has run on a server.
+            This dashboard is online at <code>riptide-streaming.vercel.app</code>, built by
+            Vercel from the public repository on every push to <code>main</code>. It is built
+            without a gateway: no pipeline is hosted behind that address, and it shows the
+            recorded session only. Checked there on 25 Dec 2026: the four pages answer 200; 16
+            loads in headless Chromium (4 pages, 375 and 1440 px, light and dark) with no
+            horizontal overflow and no console message; the home page looked at in a real
+            browser; 119 requests counted over the four pages, all of them to this address,
+            none failed. Not checked there: Firefox, Safari, a touch device.
+          </li>
+          <li>
+            The live and stale states have only run on the development machine, against the
+            local stack. They have never run on a public host or over https.
           </li>
           <li>
             <code>.github/workflows/ci.yml</code>: the workflow calls the same Makefile targets
-            as a developer. The repository has no remote, so it has never run.
+            as a developer. It has run twice on GitHub, both on 25 Dec 2026, and that is its
+            whole history. The first run failed before any step: the <code>lint</code> and{" "}
+            <code>unit</code> jobs could not resolve <code>astral-sh/setup-uv@v10</code>, a
+            floating tag that action does not publish. With the action pinned to the commit of
+            v10.4.2, the second run passed, all four jobs: lint 9&nbsp;s, unit 13&nbsp;s, web
+            38&nbsp;s (<code>make web-check</code>), replay-integration 105&nbsp;s (
+            <code>make demo</code> with Docker on <code>ubuntu-latest</code>: the stack, the
+            replay of the capture and the comparison with the Python reference, then{" "}
+            <code>make down</code>).
           </li>
           <li>
-            This dashboard has only run on the development machine, against the local stack
-            and against its recorded session.
+            <code>deploy/</code>: the production compose file, the Caddy configuration and the
+            hardening checklist are written. The compose file passes{" "}
+            <code>docker compose config</code>. None of it has run on a server: no VPS exists,
+            and the gateway has never run on a public host.
           </li>
+          <li>No soak test has run: the longest continuous run is 5 minutes.</li>
         </ul>
       </Section>
 
       <Section title="How this dashboard reads the pipeline" id="gateway">
         <div className="max-w-[58ch] space-y-3 text-body">
           <p>
-            <span className="font-semibold">What serves this site at run time.</span> Two
-            processes. A Next.js server (<code>next start</code>, Node) that only hands out
-            files: the four pages are static HTML, prerendered at build time, none is rendered
-            on demand, and the server reads no data and calls nothing. And the gateway
-            (FastAPI, in Docker), which the browser calls directly for every figure.
+            <span className="font-semibold">What serves this site at run time.</span> On a
+            development machine, two processes. A Next.js server (<code>next start</code>,
+            Node) that only hands out files: the four pages are static HTML, prerendered at
+            build time, none is rendered on demand, and the server reads no data and calls
+            nothing. And the gateway (FastAPI, in Docker), which the browser calls directly
+            for every figure. On the public address,{" "}
+            <code>riptide-streaming.vercel.app</code>, Vercel hosts the same four pages, built
+            with the gateway set to <code>none</code>: no gateway is hosted, and every figure
+            comes from the recorded session.
           </p>
           <p>
-            The browser talks to the gateway only. One server sent events connection carries
-            every closed candle and a sample of the trades for the whole site; the other pages
-            poll a small answer every 5 s. Each answer is validated before anything is drawn.
-            When the gateway cannot be reached, or when the site is published without one,
-            the same Next.js server hands out the recorded session as static JSON files. A
-            site that is not served from a development machine never calls a local address:
-            a build that still points at <code>127.0.0.1</code> shows the recorded session
-            and sends nothing.
+            With a gateway, the browser talks to it and to nothing else. One server sent
+            events connection carries every closed candle and a sample of the trades for the
+            whole site; the other pages poll a small answer every 5 s. Each answer is
+            validated before anything is drawn. When the gateway cannot be reached, or when
+            the site is published without one, the site itself hands out the recorded session
+            as static JSON files. A site that is not served from a development machine never
+            calls a local address: a build that still points at <code>127.0.0.1</code> shows
+            the recorded session and sends nothing.
           </p>
           <p>
             Three states, detected in the browser and named in the strip under the navigation.{" "}

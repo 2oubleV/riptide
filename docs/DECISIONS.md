@@ -2,15 +2,18 @@
 
 What was chosen, why, what it cost, and what was measured. Everything dated 2026-12-24 was
 measured that day on the development machine (macOS arm64, Docker Desktop, a home network
-link shared with other downloads). Where a number comes from a single run it says so.
+link shared with other downloads). Where a number comes from a single run it says so. What
+is dated 2026-12-25 was observed on GitHub and on the public site, see
+[Publication and CI](#publication-and-ci).
 
 Contents: [Versions](#versions) · [Exchanges](#exchanges) · [Data contract](#data-contract) ·
 [Partitions](#partitions) · [Watermarks and lateness](#watermarks-and-lateness) ·
 [Windows](#windows) · [Spread](#spread) · [Anomalies](#anomalies) ·
 [Last window](#last-window-of-a-replay) · [Delivery guarantee](#delivery-guarantee) ·
 [ClickHouse](#clickhouse) · [Gateway](#gateway) · [Memory](#memory) ·
-[Measured numbers](#measured-numbers) · [Deviations from the spec](#deviations-from-the-spec) ·
-[Known limits](#known-limits)
+[Measured numbers](#measured-numbers) · [Dashboard](#dashboard) ·
+[Publication and CI](#publication-and-ci) ·
+[Deviations from the spec](#deviations-from-the-spec) · [Known limits](#known-limits)
 
 ## Versions
 
@@ -427,7 +430,10 @@ The visual rules are `docs/DESIGN.md`; this section records what that file does 
 - **What serves it at run time.** The four pages are static HTML, prerendered at build time
   and handed out by `next start`. There is no route handler and no server action, and the
   Next server never calls the gateway. The browser calls the gateway directly: REST, plus
-  one server sent events connection.
+  one server sent events connection. That is the development machine. The public site is
+  the same code built by Vercel with `NEXT_PUBLIC_API_BASE_URL=none`: no gateway is hosted,
+  and every figure there comes from the recorded session
+  (see [Publication and CI](#publication-and-ci)).
 - **One stream for the whole site.** A single client store, mounted in the root layout, owns
   the only `EventSource` and shares it between the pages; `GET /pipeline/metrics` is polled
   every 5 s (every 2.5 s for the first 12 samples, so that the charts of the Pipeline page
@@ -513,14 +519,45 @@ Checked on 2026-12-24 with headless Chromium driving the production build
 | Build with `NEXT_PUBLIC_API_BASE_URL=none` | Under `riptide.example` and on `localhost`: no request outside the site, no console message, recorded state, the notice reads "This site is published without a gateway." |
 | Recorded session, regenerated with `make web-record` next to `make replay` | 78 metric samples, all taken while trades arrived (2 later ones left out); the last one has a newest row 34 ms old, a watermark 2.9 s behind the clock and 61 records of lag; no sample has a negative watermark delay. |
 
-Limits of the dashboard: it ran only on the development machine, in headless Chromium (no
-Firefox, no Safari, no real phone), against replays and one live run of 12 minutes.
+Limits of the dashboard: its live and stale states ran only on the development machine, in
+headless Chromium (no Firefox, no Safari, no real phone), against replays and one live run
+of 12 minutes, never on a public host or over https. Every check in the table above was run
+on the development machine; what was checked on the public site is listed under
+[Publication and CI](#publication-and-ci).
 Under 1100 px the wide tables and the provenance strip scroll sideways inside their own
 frame. The labels that lightweight-charts draws on its canvas (the price axis) cannot be
 measured by the spacing check. The guard against local addresses was checked with a host
 name mapped to this machine inside Chromium (`--host-resolver-rules`), not on a real public
 host. When a gateway is configured but down, the browser logs one failed request when the
 site loads and one every 30 s (the probe): no script can silence it.
+
+## Publication and CI
+
+Observed on 2026-12-25, on GitHub and on the public host.
+
+- **Repository.** https://github.com/2oubleV/riptide, public, branch `main`.
+- **CI: two runs, one green. That is the whole history.** `.github/workflows/ci.yml` calls
+  the same Makefile targets as a developer. The first run failed before any step. The second
+  run passed, all four jobs: lint 9 s, unit 13 s, web 38 s (`make web-check`),
+  replay-integration 105 s (`make demo` with Docker on `ubuntu-latest`: the stack, the
+  replay of the capture and the comparison with the Python reference, then `make down`).
+- **`setup-uv` is pinned to a commit.** Cause of the first failure: the workflow asked for
+  `astral-sh/setup-uv@v10`, and that action publishes no floating `v10` tag, so the `lint`
+  and `unit` jobs could not resolve it and stopped before their first step. Fix: the action
+  is pinned to `astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951`, the commit of
+  v10.4.2, with the version in a comment. The workflow had never run before that day.
+- **Dashboard online.** https://riptide-streaming.vercel.app, a Vercel project (Hobby plan) whose
+  root is `web`, Node 24.x, built from GitHub on every push to `main`. Build variables:
+  `NEXT_PUBLIC_API_BASE_URL=none` and the optional link variables of `web/.env.example`.
+  With `none` the site shows the recorded session only; its notice reads "Recorded session, not a live feed. This site is published without
+  a gateway."
+- **Checked on that host:** the four pages answer 200; 16 loads in headless Chromium (4
+  pages, 375 and 1440 px, light and dark) with no horizontal overflow and no console
+  message; the home page looked at in a real browser; 119 requests counted over the four
+  pages by a script outside the repository, all of them to the site's own host, none failed.
+- **Not checked on that host:** Firefox, Safari, a touch device.
+- **Still never run:** `deploy/` on a server, the gateway on a public host, the live and
+  stale states on a public host or over https, a soak test. No VPS exists.
 
 ## Deviations from the spec
 
@@ -547,8 +584,12 @@ site loads and one every 30 s (the probe): no script can silence it.
 - Missed trades are counted, not backfilled.
 - The exchange to collector latency includes clock offset between the exchange and the host;
   it is not corrected (no NTP offset measurement).
-- `deploy/` has not been run. The production compose file passes `docker compose config`;
-  Redpanda without developer mode, ClickHouse and Caddy as non root users are configured from
-  documentation, not from a test.
-- The CI workflow has never run.
+- `deploy/` has not been run: no VPS exists. The production compose file passes
+  `docker compose config`; Redpanda without developer mode, ClickHouse and Caddy as non root
+  users are configured from documentation, not from a test.
+- The gateway has never run on a public host. The public dashboard is built without one and
+  shows the recorded session only; the live and stale states have never run on a public host
+  or over https.
+- The CI workflow has run twice (2026-12-25): one failure on an action tag that does not
+  exist, then one green run of the four jobs. See [Publication and CI](#publication-and-ci).
 - Rate limiting is per process and in memory.
