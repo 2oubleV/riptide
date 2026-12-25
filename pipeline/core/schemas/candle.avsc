@@ -1,0 +1,22 @@
+{
+  "type": "record",
+  "name": "Candle",
+  "namespace": "riptide.v1",
+  "doc": "OHLCV of one closed tumbling window for one market. Topics: candles.1s.v1 and candles.1m.v1, key: symbol.",
+  "fields": [
+    {"name": "exchange", "type": "string"},
+    {"name": "symbol", "type": "string"},
+    {"name": "window_start", "type": {"type": "long", "logicalType": "timestamp-millis"}, "doc": "Inclusive, aligned to the Unix epoch."},
+    {"name": "window_end", "type": {"type": "long", "logicalType": "timestamp-millis"}, "doc": "Exclusive."},
+    {"name": "open", "type": "double", "doc": "Price of the first trade by (event_time, trade_id)."},
+    {"name": "high", "type": "double"},
+    {"name": "low", "type": "double"},
+    {"name": "close", "type": "double", "doc": "Price of the last trade by (event_time, trade_id)."},
+    {"name": "volume", "type": "double", "doc": "Sum of qty, base units."},
+    {"name": "quote_volume", "type": "double", "doc": "Sum of price times qty, quote units."},
+    {"name": "trade_count", "type": "long"},
+    {"name": "vwap", "type": "double", "doc": "quote_volume divided by volume."},
+    {"name": "buy_volume", "type": "double", "doc": "Volume of trades whose taker bought."},
+    {"name": "sell_volume", "type": "double", "doc": "Volume of trades whose taker sold."}
+  ]
+}

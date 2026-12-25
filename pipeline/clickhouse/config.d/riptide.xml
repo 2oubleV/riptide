@@ -1,0 +1,93 @@
+<?xml version="1.0"?>
+<!--
+  Server settings for a small box: ClickHouse runs here inside an 800 MB container, next to
+  Redpanda and Flink, on a 4 GB VPS. Starting point: the "Using less than 16GB of RAM" section
+  of https://clickhouse.com/docs/operations/tips, then measured (numbers in docs/DECISIONS.md).
+-->
+<clickhouse>
+    <logger>
+        <level>warning</level>
+        <console>1</console>
+    </logger>
+
+    <!-- Memory: hard cap below the container limit, and small caches. -->
+    <max_server_memory_usage_to_ram_ratio>0.75</max_server_memory_usage_to_ram_ratio>
+    <mark_cache_size>67108864</mark_cache_size>
+    <index_mark_cache_size>16777216</index_mark_cache_size>
+    <uncompressed_cache_size>0</uncompressed_cache_size>
+    <index_uncompressed_cache_size>0</index_uncompressed_cache_size>
+    <compiled_expression_cache_size>16777216</compiled_expression_cache_size>
+    <mmap_cache_size>64</mmap_cache_size>
+    <query_cache>
+        <max_size_in_bytes>16777216</max_size_in_bytes>
+    </query_cache>
+
+    <!-- Concurrency: a handful of dashboard queries plus seven Kafka consumers. -->
+    <max_concurrent_queries>16</max_concurrent_queries>
+    <max_connections>64</max_connections>
+    <background_pool_size>4</background_pool_size>
+    <background_merges_mutations_concurrency_ratio>2</background_merges_mutations_concurrency_ratio>
+    <background_schedule_pool_size>16</background_schedule_pool_size>
+    <background_common_pool_size>2</background_common_pool_size>
+    <background_move_pool_size>1</background_move_pool_size>
+    <background_fetches_pool_size>1</background_fetches_pool_size>
+    <background_buffer_flush_schedule_pool_size>1</background_buffer_flush_schedule_pool_size>
+    <background_distributed_schedule_pool_size>1</background_distributed_schedule_pool_size>
+    <!-- One slot per Kafka engine table, so that no consumer waits for another one. -->
+    <background_message_broker_schedule_pool_size>8</background_message_broker_schedule_pool_size>
+
+    <merge_tree>
+        <!-- Required with a small background pool, otherwise table creation is refused. -->
+        <number_of_free_entries_in_pool_to_lower_max_size_of_merge>4</number_of_free_entries_in_pool_to_lower_max_size_of_merge>
+        <number_of_free_entries_in_pool_to_execute_mutation>4</number_of_free_entries_in_pool_to_execute_mutation>
+        <number_of_free_entries_in_pool_to_execute_optimize_entire_partition>4</number_of_free_entries_in_pool_to_execute_optimize_entire_partition>
+        <!-- Merges are the main background memory consumer: keep their blocks small. -->
+        <merge_max_block_size>1024</merge_max_block_size>
+        <max_bytes_to_merge_at_max_space_in_pool>1073741824</max_bytes_to_merge_at_max_space_in_pool>
+    </merge_tree>
+
+    <!--
+      System log tables: off. They are the first thing the low memory guide tells to disable
+      (their merges keep reserving RAM), and on a 40 GB disk they are also the first thing to
+      fill it. query_log stays, capped by a TTL, because it is how a slow dashboard query gets
+      diagnosed.
+    -->
+    <asynchronous_metric_log remove="1"/>
+    <metric_log remove="1"/>
+    <text_log remove="1"/>
+    <trace_log remove="1"/>
+    <query_thread_log remove="1"/>
+    <query_views_log remove="1"/>
+    <query_metric_log remove="1"/>
+    <part_log remove="1"/>
+    <processors_profile_log remove="1"/>
+    <opentelemetry_span_log remove="1"/>
+    <session_log remove="1"/>
+    <asynchronous_insert_log remove="1"/>
+    <backup_log remove="1"/>
+    <blob_storage_log remove="1"/>
+    <error_log remove="1"/>
+    <latency_log remove="1"/>
+    <zookeeper_log remove="1"/>
+    <s3queue_log remove="1"/>
+    <crash_log remove="1"/>
+    <query_log replace="1">
+        <database>system</database>
+        <table>query_log</table>
+        <flush_interval_milliseconds>30000</flush_interval_milliseconds>
+        <ttl>event_date + INTERVAL 3 DAY DELETE</ttl>
+    </query_log>
+
+    <!--
+      librdkafka, for every Kafka engine table (dots become underscores).
+      The defaults prefetch up to 64 MB per partition, which is the "Kafka needs significant
+      buffer memory" warning of the low memory guide. Trades are about 100 bytes each.
+    -->
+    <kafka>
+        <auto_offset_reset>earliest</auto_offset_reset>
+        <queued_max_messages_kbytes>4096</queued_max_messages_kbytes>
+        <queued_min_messages>2000</queued_min_messages>
+        <fetch_message_max_bytes>1048576</fetch_message_max_bytes>
+        <fetch_wait_max_ms>100</fetch_wait_max_ms>
+    </kafka>
+</clickhouse>

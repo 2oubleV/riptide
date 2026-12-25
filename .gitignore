@@ -1,0 +1,39 @@
+# data and local state
+data/
+*.duckdb
+*.duckdb.wal
+spark-warehouse/
+metastore_db/
+derby.log
+logs/
+
+# python
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.ruff_cache/
+
+# node
+node_modules/
+.next/
+out/
+*.tsbuildinfo
+next-env.d.ts
+
+# dashboard: screenshots taken by web/scripts/screenshots.mjs (the published set is in docs/screenshots/)
+web/.screenshots/
+
+# secrets and local env
+.env
+.env.*
+!.env.example
+
+# terraform
+.terraform/
+*.tfstate
+*.tfstate.*
+
+# os / editors
+.DS_Store
+.idea/

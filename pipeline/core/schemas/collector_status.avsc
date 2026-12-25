@@ -1,0 +1,19 @@
+{
+  "type": "record",
+  "name": "CollectorStatus",
+  "namespace": "riptide.v1",
+  "doc": "Periodic counters of one exchange connection. Topic: collector.status.v1, key: exchange.",
+  "fields": [
+    {"name": "exchange", "type": "string"},
+    {"name": "ts", "type": {"type": "long", "logicalType": "timestamp-millis"}, "doc": "Collector clock when the snapshot was taken."},
+    {"name": "connected", "type": "boolean"},
+    {"name": "frames_total", "type": "long", "doc": "WebSocket frames received since the collector started."},
+    {"name": "trades_total", "type": "long", "doc": "Trades normalised and handed to the producer."},
+    {"name": "reconnects_total", "type": "long", "doc": "Connections opened after the first one."},
+    {"name": "gaps_total", "type": "long", "doc": "Times a trade id jumped forward by more than one."},
+    {"name": "missed_trades_total", "type": "long", "doc": "Sum of the sizes of those jumps."},
+    {"name": "duplicates_total", "type": "long", "doc": "Trades whose id was not greater than the last one seen."},
+    {"name": "parse_errors_total", "type": "long"},
+    {"name": "produce_errors_total", "type": "long"}
+  ]
+}

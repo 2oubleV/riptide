@@ -1,0 +1,18 @@
+{
+  "type": "record",
+  "name": "Anomaly",
+  "namespace": "riptide.v1",
+  "doc": "A 1 s candle whose close to close log return is an outlier against the previous 5 minutes of the same market. Topic: anomalies.v1, key: symbol.",
+  "fields": [
+    {"name": "exchange", "type": "string"},
+    {"name": "symbol", "type": "string"},
+    {"name": "window_start", "type": {"type": "long", "logicalType": "timestamp-millis"}},
+    {"name": "window_end", "type": {"type": "long", "logicalType": "timestamp-millis"}},
+    {"name": "close", "type": "double"},
+    {"name": "ret", "type": "double", "doc": "ln(close / previous close), previous being the previous non empty second."},
+    {"name": "z_score", "type": "double", "doc": "(ret - mean) / stddev, statistics taken over the lookback excluding this return."},
+    {"name": "mean", "type": "double"},
+    {"name": "stddev", "type": "double", "doc": "Sample standard deviation."},
+    {"name": "samples", "type": "long", "doc": "Number of returns in the lookback, excluding this one."}
+  ]
+}

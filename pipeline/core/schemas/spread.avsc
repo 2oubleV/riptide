@@ -1,0 +1,21 @@
+{
+  "type": "record",
+  "name": "Spread",
+  "namespace": "riptide.v1",
+  "doc": "Cross exchange price gap for one base asset over one second in which both exchanges traded. Topic: spread.1s.v1, key: base. Not an arbitrage signal: when the quotes differ (USDT against USD) the gap includes the stablecoin basis.",
+  "fields": [
+    {"name": "base", "type": "string"},
+    {"name": "window_start", "type": {"type": "long", "logicalType": "timestamp-millis"}},
+    {"name": "window_end", "type": {"type": "long", "logicalType": "timestamp-millis"}},
+    {"name": "exchange_a", "type": "string", "doc": "The exchange that sorts first by name."},
+    {"name": "symbol_a", "type": "string"},
+    {"name": "price_a", "type": "double", "doc": "1 s VWAP on exchange a."},
+    {"name": "trades_a", "type": "long"},
+    {"name": "exchange_b", "type": "string"},
+    {"name": "symbol_b", "type": "string"},
+    {"name": "price_b", "type": "double", "doc": "1 s VWAP on exchange b."},
+    {"name": "trades_b", "type": "long"},
+    {"name": "gap", "type": "double", "doc": "price_b minus price_a, in quote units, quotes not converted."},
+    {"name": "gap_bps", "type": "double", "doc": "(price_b / price_a - 1) * 10000."}
+  ]
+}

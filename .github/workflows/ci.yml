@@ -1,0 +1,89 @@
+# Written in wave 1 (the web job in wave 2) and not run yet: the repository has no remote.
+# The jobs call the same Makefile targets a developer uses, so what passes locally is what
+# CI checks.
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10
+        with:
+          version: "0.14.0"
+          enable-cache: true
+      - run: make setup
+      - run: make lint
+      - name: No em dash anywhere (project rule)
+        run: |
+          # U+2014 is the three bytes E2 80 94 in UTF-8; matched as bytes so the locale does not matter.
+          if LC_ALL=C grep -rIl --exclude-dir=.git --exclude-dir=.venv --exclude-dir=node_modules $'\xe2\x80\x94' .; then
+            echo "U+2014 found in the files above"; exit 1
+          fi
+
+  unit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10
+        with:
+          version: "0.14.0"
+          enable-cache: true
+      - run: make setup
+      - run: make test
+
+  # The dashboard: lint, typecheck, unit tests and production build. It needs no pipeline:
+  # the build ships the recorded session of web/public/recorded/. Added in wave 2, not run yet.
+  web:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+        with:
+          package_json_file: web/package.json
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: pnpm
+          cache-dependency-path: web/pnpm-lock.yaml
+      - run: make web-setup
+      - run: make web-check
+
+  # Starts the whole stack with Docker Compose (Redpanda, Flink, ClickHouse, gateway), replays
+  # the committed capture and compares ClickHouse with the Python reference.
+  replay-integration:
+    needs: [lint, unit]
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10
+        with:
+          version: "0.14.0"
+          enable-cache: true
+      - run: make setup
+      - run: docker compose version
+      - run: make demo
+      - name: Container state and logs
+        if: failure()
+        run: |
+          docker compose -f infra/docker-compose.yml ps -a
+          docker compose -f infra/docker-compose.yml logs --no-color --tail 300
+      - name: Tear down
+        if: always()
+        run: make down

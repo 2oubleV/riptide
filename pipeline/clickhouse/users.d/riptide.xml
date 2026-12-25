@@ -1,0 +1,49 @@
+<?xml version="1.0"?>
+<!--
+  Profiles and the read only account of the gateway.
+  The `default` account (DDL, tests) is configured by the image from CLICKHOUSE_PASSWORD.
+-->
+<clickhouse>
+    <profiles>
+        <default>
+            <max_threads>2</max_threads>
+            <max_insert_threads>1</max_insert_threads>
+            <max_block_size>8192</max_block_size>
+            <max_download_threads>1</max_download_threads>
+            <input_format_parallel_parsing>0</input_format_parallel_parsing>
+            <output_format_parallel_formatting>0</output_format_parallel_formatting>
+            <max_memory_usage>268435456</max_memory_usage>
+            <max_bytes_before_external_group_by>134217728</max_bytes_before_external_group_by>
+            <max_bytes_before_external_sort>134217728</max_bytes_before_external_sort>
+            <!-- FINAL only has to deduplicate inside a partition: keys never cross days. -->
+            <do_not_merge_across_partitions_select_final>1</do_not_merge_across_partitions_select_final>
+        </default>
+
+        <!-- What a public, read only API is allowed to cost. -->
+        <gateway_ro>
+            <readonly>1</readonly>
+            <max_threads>2</max_threads>
+            <max_block_size>8192</max_block_size>
+            <max_memory_usage>134217728</max_memory_usage>
+            <max_execution_time>10</max_execution_time>
+            <max_result_rows>50000</max_result_rows>
+            <result_overflow_mode>throw</result_overflow_mode>
+            <output_format_parallel_formatting>0</output_format_parallel_formatting>
+            <do_not_merge_across_partitions_select_final>1</do_not_merge_across_partitions_select_final>
+        </gateway_ro>
+    </profiles>
+
+    <users>
+        <gateway>
+            <password from_env="CLICKHOUSE_GATEWAY_PASSWORD"/>
+            <profile>gateway_ro</profile>
+            <quota>default</quota>
+            <networks>
+                <ip>::/0</ip>
+            </networks>
+            <grants>
+                <query>GRANT SELECT ON riptide.*</query>
+            </grants>
+        </gateway>
+    </users>
+</clickhouse>

@@ -1,0 +1,42 @@
+# TLS termination in front of the Riptide gateway. Certificates are obtained and renewed
+# automatically (ACME, HTTP-01 or TLS-ALPN-01), which is why 80 and 443 must both be open.
+# API_DOMAIN and ACME_EMAIL come from deploy/.env through the compose file.
+{
+	email {$ACME_EMAIL}
+	# The admin API is not needed: configuration only changes through this file.
+	admin off
+}
+
+{$API_DOMAIN} {
+	encode zstd gzip
+
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options "nosniff"
+		X-Frame-Options "DENY"
+		Referrer-Policy "no-referrer"
+		Content-Security-Policy "default-src 'none'; frame-ancestors 'none'"
+		-Server
+	}
+
+	# The API is read only. Refuse anything else before it reaches the application.
+	@not_read not method GET HEAD OPTIONS
+	respond @not_read 405
+
+	# Interactive documentation stays private: the contract is docs/API.md.
+	@docs path /docs /docs/* /redoc /openapi.json
+	respond @docs 404
+
+	reverse_proxy gateway:8000 {
+		# Server sent events (/stream) must not be buffered.
+		flush_interval -1
+		health_uri /health
+		health_interval 15s
+		health_timeout 3s
+	}
+
+	log {
+		output stdout
+		format json
+	}
+}

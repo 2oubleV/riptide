@@ -1,0 +1,305 @@
+# Riptide, production stack for one small VPS (4 GB RAM, 40 GB disk).
+# Written for the owner to run later; it has not been deployed. Read deploy/HARDENING.md first.
+#
+#   cp deploy/.env.example deploy/.env    # then fill it in, chmod 600
+#   docker compose --env-file deploy/.env -f deploy/docker-compose.prod.yml up -d --build
+#
+# Differences from infra/docker-compose.yml (the local stack):
+#   - the only published ports are 80 and 443, on Caddy. Broker, database, Flink and the
+#     gateway have no `ports:` at all and are reachable only on the internal Docker networks
+#   - passwords are required from deploy/.env, there is no default
+#   - Redpanda runs without the developer mode (fsync on, no automatic topic creation)
+#   - the collector always runs, and a small supervisor resubmits the Flink job after a restart
+#   - every container runs as a non root user, without capabilities, with no-new-privileges
+#   - two networks: Caddy can reach the gateway and nothing else
+#
+# Memory limits, MB: redpanda 600 + flink-jobmanager 500 + flink-taskmanager 1000
+#   + clickhouse 800 + gateway 150 + collector 150 + flink-supervisor 384 (idle: a shell)
+#   + caddy 64. Measured use is far below the limits: see docs/DECISIONS.md, "Memory".
+name: riptide
+
+x-hardening: &hardening
+  restart: unless-stopped
+  security_opt:
+    - no-new-privileges:true
+  cap_drop:
+    - ALL
+  logging:
+    driver: json-file
+    options:
+      max-size: "10m"
+      max-file: "3"
+
+x-python: &python
+  build:
+    context: ..
+    dockerfile: pipeline/Dockerfile
+  image: riptide-python:prod
+  user: "10001:10001"
+  read_only: true
+  tmpfs:
+    - /tmp
+  networks:
+    - internal
+  environment: &python-env
+    KAFKA_BOOTSTRAP: redpanda:9092
+    SCHEMA_REGISTRY_URL: http://redpanda:8081
+    LOG_LEVEL: INFO
+
+x-flink: &flink
+  build:
+    context: ../pipeline
+    dockerfile: flink/Dockerfile
+  image: riptide-flink:prod
+  user: "9999:9999"
+  networks:
+    - internal
+
+# Keep identical to infra/docker-compose.yml: pipeline/tests/test_deploy_files.py checks it.
+x-flink-properties: &flink-properties |
+  jobmanager.rpc.address: flink-jobmanager
+  rest.address: flink-jobmanager
+  rest.bind-address: 0.0.0.0
+  parallelism.default: 1
+  taskmanager.numberOfTaskSlots: 2
+  jobmanager.memory.process.size: 460m
+  jobmanager.memory.jvm-metaspace.size: 144m
+  jobmanager.memory.jvm-overhead.min: 64m
+  jobmanager.memory.jvm-overhead.max: 64m
+  jobmanager.memory.off-heap.size: 32m
+  taskmanager.memory.process.size: 940m
+  taskmanager.memory.jvm-metaspace.size: 144m
+  taskmanager.memory.jvm-overhead.min: 96m
+  taskmanager.memory.jvm-overhead.max: 96m
+  taskmanager.memory.framework.off-heap.size: 64m
+  taskmanager.memory.network.min: 32m
+  taskmanager.memory.network.max: 32m
+  taskmanager.memory.managed.size: 64m
+  state.backend.type: hashmap
+  execution.checkpointing.dir: file:///flink-data/checkpoints
+  execution.checkpointing.interval: 10s
+  execution.checkpointing.min-pause: 5s
+  execution.checkpointing.timeout: 60s
+  execution.checkpointing.externalized-checkpoint-retention: RETAIN_ON_CANCELLATION
+  execution.checkpointing.num-retained: 2
+  restart-strategy.type: exponential-delay
+  restart-strategy.exponential-delay.initial-backoff: 2s
+  restart-strategy.exponential-delay.max-backoff: 60s
+  web.submit.enable: false
+  web.cancel.enable: false
+  metrics.fetcher.update-interval: 1000
+
+services:
+  redpanda:
+    <<: *hardening
+    image: docker.redpanda.com/redpandadata/redpanda:v26.3.2
+    user: "101:101"
+    mem_limit: 600m
+    networks:
+      - internal
+    command:
+      - redpanda
+      - start
+      # No --mode=dev-container here: writes are fsynced and topics are never auto created.
+      # --overprovisioned: the vCPU of a small VPS is shared, do not pin or busy poll it.
+      # --check=false: skip the tuning checks meant for dedicated NVMe hosts (XFS, IO config).
+      - --overprovisioned
+      - --check=false
+      - --smp=1
+      - --memory=400M
+      - --reserve-memory=0M
+      - --default-log-level=warn
+      - --kafka-addr=internal://0.0.0.0:9092
+      - --advertise-kafka-addr=internal://redpanda:9092
+      - --schema-registry-addr=internal://0.0.0.0:8081
+      - --rpc-addr=redpanda:33145
+      - --advertise-rpc-addr=redpanda:33145
+    volumes:
+      - redpanda-data:/var/lib/redpanda/data
+    healthcheck:
+      test: ["CMD-SHELL", "rpk cluster health | grep -q 'Healthy:.*true'"]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+      start_period: 10s
+
+  redpanda-init:
+    image: docker.redpanda.com/redpandadata/redpanda:v26.3.2
+    user: "101:101"
+    mem_limit: 128m
+    restart: "no"
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    networks:
+      - internal
+    depends_on:
+      redpanda:
+        condition: service_healthy
+    volumes:
+      - ../infra/redpanda-init.sh:/init.sh:ro
+    entrypoint: ["/bin/bash", "/init.sh"]
+    environment:
+      RPK_BROKERS: redpanda:9092
+
+  clickhouse:
+    <<: *hardening
+    image: clickhouse/clickhouse-server:26.8.74.6-alpine
+    # The image entrypoint would otherwise start as root and drop to this user itself.
+    user: "101:101"
+    mem_limit: 800m
+    networks:
+      - internal
+    depends_on:
+      redpanda-init:
+        condition: service_completed_successfully
+    environment:
+      CLICKHOUSE_USER: default
+      CLICKHOUSE_PASSWORD: ${CLICKHOUSE_PASSWORD:?set CLICKHOUSE_PASSWORD in deploy/.env}
+      CLICKHOUSE_GATEWAY_PASSWORD: ${CLICKHOUSE_GATEWAY_PASSWORD:?set CLICKHOUSE_GATEWAY_PASSWORD in deploy/.env}
+    volumes:
+      - clickhouse-data:/var/lib/clickhouse
+      - ../pipeline/clickhouse/config.d/riptide.xml:/etc/clickhouse-server/config.d/riptide.xml:ro
+      - ../pipeline/clickhouse/users.d/riptide.xml:/etc/clickhouse-server/users.d/riptide.xml:ro
+      - ../pipeline/clickhouse/initdb:/docker-entrypoint-initdb.d:ro
+    ulimits:
+      nofile:
+        soft: 262144
+        hard: 262144
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8123/ping | grep -q Ok && clickhouse-client --password \"$$CLICKHOUSE_PASSWORD\" -q 'EXISTS TABLE riptide.collector_status_mv' | grep -q 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+      start_period: 15s
+
+  flink-jobmanager:
+    <<: [*flink, *hardening]
+    mem_limit: 500m
+    command: jobmanager
+    environment:
+      FLINK_PROPERTIES: *flink-properties
+    volumes:
+      - flink-data:/flink-data
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:8081/overview > /dev/null"]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+      start_period: 15s
+
+  flink-taskmanager:
+    <<: [*flink, *hardening]
+    mem_limit: 1000m
+    command: taskmanager
+    depends_on:
+      flink-jobmanager:
+        condition: service_healthy
+    environment:
+      FLINK_PROPERTIES: *flink-properties
+    volumes:
+      - flink-data:/flink-data
+
+  # A JobManager without high availability forgets its jobs when it restarts (host reboot,
+  # OOM kill). This loop notices that no job named "riptide" is running and submits it again,
+  # resuming from the latest retained checkpoint. Between two checks it is an idle shell.
+  flink-supervisor:
+    <<: [*flink, *hardening]
+    mem_limit: 384m
+    depends_on:
+      flink-jobmanager:
+        condition: service_healthy
+      flink-taskmanager:
+        condition: service_started
+      redpanda-init:
+        condition: service_completed_successfully
+    command: ["bash", "-c", "while true; do /opt/riptide/submit.sh || echo '[supervisor] submit failed, will retry'; sleep 30; done"]
+    environment:
+      FLINK_PROPERTIES: *flink-properties
+      FLINK_REST_URL: http://flink-jobmanager:8081
+      KAFKA_BOOTSTRAP: redpanda:9092
+      SCHEMA_REGISTRY_URL: http://redpanda:8081
+      WATERMARK_BOUND_SECONDS: ${WATERMARK_BOUND_SECONDS:-2}
+      SOURCE_IDLE_TIMEOUT: ${SOURCE_IDLE_TIMEOUT:-10 s}
+      JVM_ARGS: -Xmx192m -XX:MaxMetaspaceSize=128m
+    volumes:
+      - flink-data:/flink-data:ro
+
+  collector:
+    <<: [*python, *hardening]
+    mem_limit: 150m
+    command: ["python", "-m", "pipeline.collector", "run"]
+    depends_on:
+      redpanda-init:
+        condition: service_completed_successfully
+    stop_grace_period: 15s
+
+  gateway:
+    <<: [*python, *hardening]
+    mem_limit: 150m
+    # --proxy-headers: the client address used for rate limiting is the one Caddy reports.
+    # Trusting every peer is safe here because the gateway publishes no port: its only HTTP
+    # peer is Caddy, which overwrites X-Forwarded-For with the address it saw.
+    command: ["uvicorn", "pipeline.gateway.app:app", "--host", "0.0.0.0", "--port", "8000", "--no-access-log", "--proxy-headers", "--forwarded-allow-ips", "*"]
+    networks:
+      - internal
+      - edge
+    depends_on:
+      clickhouse:
+        condition: service_healthy
+    environment:
+      <<: *python-env
+      CLICKHOUSE_HOST: clickhouse
+      CLICKHOUSE_PORT: "8123"
+      CLICKHOUSE_USER: gateway
+      CLICKHOUSE_PASSWORD: ${CLICKHOUSE_GATEWAY_PASSWORD:?set CLICKHOUSE_GATEWAY_PASSWORD in deploy/.env}
+      FLINK_REST_URL: http://flink-jobmanager:8081
+      CORS_ORIGIN: ${CORS_ORIGIN:?set CORS_ORIGIN in deploy/.env, for example https://riptide.example.com}
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=3)"]
+      interval: 15s
+      timeout: 5s
+      retries: 12
+      start_period: 10s
+
+  caddy:
+    <<: *hardening
+    build:
+      context: ./caddy
+    image: riptide-caddy:prod
+    user: "10002:10002"
+    mem_limit: 64m
+    read_only: true
+    networks:
+      - edge
+    depends_on:
+      gateway:
+        condition: service_healthy
+    # Lets a process without any capability bind 80 and 443 inside this container only.
+    sysctls:
+      net.ipv4.ip_unprivileged_port_start: "0"
+    environment:
+      API_DOMAIN: ${API_DOMAIN:?set API_DOMAIN in deploy/.env, for example api.riptide.example.com}
+      ACME_EMAIL: ${ACME_EMAIL:?set ACME_EMAIL in deploy/.env}
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+
+networks:
+  # No route to the outside for the data plane, except what Docker NAT gives the collector.
+  internal:
+  # Caddy and the gateway only.
+  edge:
+
+volumes:
+  redpanda-data:
+  clickhouse-data:
+  flink-data:
+  caddy-data:
+  caddy-config:

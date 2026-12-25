@@ -1,0 +1,18 @@
+{
+  "type": "record",
+  "name": "Trade",
+  "namespace": "riptide.v1",
+  "doc": "One public trade, normalised from an exchange WebSocket frame. Topic: trades.raw.v1, key: symbol.",
+  "fields": [
+    {"name": "exchange", "type": "string", "doc": "Source exchange: binance or coinbase."},
+    {"name": "symbol", "type": "string", "doc": "Canonical BASE-QUOTE, for example BTC-USDT."},
+    {"name": "base", "type": "string"},
+    {"name": "quote", "type": "string"},
+    {"name": "trade_id", "type": "string", "doc": "Exchange trade id, unique per (exchange, symbol)."},
+    {"name": "price", "type": "double"},
+    {"name": "qty", "type": "double", "doc": "Quantity in base units."},
+    {"name": "side", "type": {"type": "enum", "name": "Side", "symbols": ["buy", "sell"]}, "doc": "Taker side."},
+    {"name": "event_time", "type": {"type": "long", "logicalType": "timestamp-millis"}, "doc": "Exchange trade timestamp."},
+    {"name": "ingest_time", "type": {"type": "long", "logicalType": "timestamp-millis"}, "doc": "Collector receive time."}
+  ]
+}
