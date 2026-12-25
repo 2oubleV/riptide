@@ -1,5 +1,5 @@
 # data and local state
-data/
+/data/
 *.duckdb
 *.duckdb.wal
 spark-warehouse/
@@ -37,3 +37,6 @@ web/.screenshots/
 # os / editors
 .DS_Store
 .idea/
+
+# Vercel CLI link (local)
+.vercel/
