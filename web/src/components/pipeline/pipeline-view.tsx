@@ -2,6 +2,7 @@
 
 import { useMemo, type ReactNode } from "react";
 
+import { WAITING } from "@/lib/env";
 import {
   fmtAge,
   fmtBytes,
@@ -193,12 +194,13 @@ export function PipelineView() {
 
   if (!metrics) {
     return (
-      <div data-pipeline-ready={ready} className="mt-8">
+      // The footer waits below the window: it does not jump when the answer arrives.
+      <div data-pipeline-ready={ready} className="mt-8 min-h-screen">
         <p className="text-body text-ink-2">
           {status.nothingToShow
-            ? "No data source: see the note above."
+            ? "No data source: see the note at the top of the page."
             : status.mode === "connecting"
-              ? "Asking the gateway for its metrics."
+              ? WAITING + "."
               : "The pipeline metrics could not be read."}
         </p>
       </div>
@@ -212,6 +214,11 @@ export function PipelineView() {
     ? "one answer every 5 s, saved while the capture was being replayed"
     : "sampled since this site was opened in this tab, every 5 s after a faster start";
   const partitions = Object.keys(m.flink.partition_watermarks).sort();
+  const newestTrade = m.by_exchange.reduce<number | null>(
+    (newest, row) =>
+      row.last_event_time === null ? newest : Math.max(newest ?? 0, row.last_event_time),
+    null,
+  );
   const noFlink = m.flink.job_state === null;
 
   return (
@@ -222,6 +229,7 @@ export function PipelineView() {
           name="throughput-eps"
           label="Trades per second, last 60 s"
           value={fmtRate(m.throughput.events_per_second)}
+          note={`${fmtRate(m.throughput.events_per_second_5m)} per second over the last 5 minutes`}
           source={
             <>
               <code>throughput.events_per_second</code>, {origin}
@@ -367,7 +375,7 @@ export function PipelineView() {
                     </th>
                     <td>{fmtRate(m.throughput.events_per_second)}</td>
                     <td data-figure="trades-5m">{fmtInt(m.throughput.trades_5m)}</td>
-                    <td>{MISSING}</td>
+                    <td>{fmtTime(newestTrade)}</td>
                   </tr>
                 </tbody>
               </table>
@@ -466,7 +474,8 @@ export function PipelineView() {
           {m.collector.length === 0 ? (
             <p className="text-ink-2">
               During a replay the first span is the delay recorded on the day of the capture,
-              replayed as it was; the second span is measured now, on this run.
+              replayed as it was; the second span is measured{" "}
+              {recorded ? "during the replay itself" : "now, on this run"}.
             </p>
           ) : null}
         </div>

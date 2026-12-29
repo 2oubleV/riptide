@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 
+import { WAITING } from "@/lib/env";
 import { fmtAge, fmtDateTime, fmtDuration, fmtInt, fmtRate, fmtTime, MISSING } from "@/lib/format";
 import type { PipelineMetrics } from "@/lib/schemas";
 import type { Status } from "@/lib/store";
@@ -104,7 +105,7 @@ function stages(metrics: PipelineMetrics | null, status: Status): Stage[] {
 
 function produced(status: Status, age: number | null): { line: string; detail: string } {
   if (status.mode === "connecting") {
-    return { line: "Looking for the gateway", detail: "" };
+    return { line: WAITING, detail: "" };
   }
   if (status.mode === "recorded") {
     if (!status.session) return { line: "No recorded session in this build", detail: "" };
@@ -136,6 +137,7 @@ export function ProvenanceStrip() {
   const feeds = pathname !== "/architecture";
   const list = stages(metrics, status);
   const when = produced(status, age);
+  const shown = status.nothingToShow ? "none" : status.mode;
   return (
     <section aria-label="Where the numbers come from" className="border-b border-hairline">
       {/* The state sits on the right only from 1280 px, where the column is 1200 px wide
@@ -149,8 +151,8 @@ export function ProvenanceStrip() {
             role="status"
             className="flex items-center gap-1.5 whitespace-nowrap font-semibold text-ink"
           >
-            <StatusMark mode={status.mode} />
-            {MODE_WORD[status.mode]}
+            <StatusMark mode={shown} />
+            {MODE_WORD[shown]}
           </p>
           <p className="num whitespace-nowrap text-ink-2">
             {when.line}
@@ -159,7 +161,10 @@ export function ProvenanceStrip() {
                 <span className="xl:hidden">, </span>
                 <span className="xl:block">{when.detail}</span>
               </>
-            ) : null}
+            ) : (
+              // The line of the date is kept: the page does not move when it arrives.
+              <span className="hidden xl:block">&nbsp;</span>
+            )}
           </p>
         </div>
         {/* 6 px of padding on the left, taken back by the margin: room for the focus ring

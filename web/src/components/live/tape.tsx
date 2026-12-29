@@ -20,10 +20,13 @@ export function Tape({
   trades,
   decimals,
   rows,
+  empty,
 }: {
   trades: Trade[];
   decimals: number;
   rows: number;
+  /** Said in the first row while there is no trade: loading, failed, or none yet. */
+  empty: string;
 }) {
   const shown = trades.slice(0, rows);
   return (
@@ -57,7 +60,14 @@ export function Tape({
               <td>{fmtInt(trade.inserted_at - trade.event_time)}</td>
             </tr>
           ))}
-          {Array.from({ length: Math.max(rows - shown.length, 0) }, (_, index) => (
+          {shown.length === 0 ? (
+            <tr>
+              <td colSpan={5} className="wrap">
+                {empty}
+              </td>
+            </tr>
+          ) : null}
+          {Array.from({ length: Math.max(rows - Math.max(shown.length, 1), 0) }, (_, index) => (
             <tr key={"empty-" + index} aria-hidden="true">
               <td colSpan={5}>&nbsp;</td>
             </tr>

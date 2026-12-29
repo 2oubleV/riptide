@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import type { Candle, SpreadPoint, Trade } from "./schemas";
 import {
   basisSeries,
+  fullMinutes,
   insertCandle,
   joinBasis,
   median,
@@ -171,5 +172,21 @@ describe("basis", () => {
     expect(median([3, 1, 2])).toBe(2);
     expect(median([4, 1, 2, 3])).toBe(2.5);
     expect(median([])).toBeNull();
+  });
+});
+
+describe("full minutes", () => {
+  const minutes = [0, 60_000, 120_000, 180_000].map((time) => candle(time));
+
+  it("leaves out the minutes a recording starts and stops in", () => {
+    expect(fullMinutes(minutes, 37_000, 218_000).map((c) => c.time)).toEqual([60_000, 120_000]);
+  });
+
+  it("keeps a minute that ends exactly with the recording", () => {
+    expect(fullMinutes(minutes, 60_000, 180_000).map((c) => c.time)).toEqual([60_000, 120_000]);
+  });
+
+  it("keeps every closed minute without a recording", () => {
+    expect(fullMinutes(minutes)).toEqual(minutes);
   });
 });

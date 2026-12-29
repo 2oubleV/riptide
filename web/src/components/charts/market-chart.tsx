@@ -856,7 +856,7 @@ function Readout({
       data-readout={slot ? slot.time : ""}
     >
       <span className="num min-w-[8.5em] font-medium text-ink">
-        {slot ? time : "No candle yet"}
+        {slot ? time : "No candle"}
       </span>
       {slot && !candle ? (
         <span className="text-ink-2">No trade in this window: no candle.</span>

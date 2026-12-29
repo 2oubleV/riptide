@@ -13,11 +13,10 @@ export const metadata: Metadata = {
 export default function Page() {
   return (
     <>
-      <PageHeader title="Live market">
+      <PageHeader title="Live market" notice={<StateNotice />}>
         Candles that Flink builds from the public trades of Binance and Coinbase, drawn as each
         one closes, with the trades and the anomaly flags behind them.
       </PageHeader>
-      <StateNotice />
       <LiveMarket />
     </>
   );

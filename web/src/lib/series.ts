@@ -122,6 +122,19 @@ export function slots(candles: Candle[], interval: Interval, maxGap = 120): Slot
   return out;
 }
 
+/**
+ * The minutes that lie whole between two instants. A recording starts and stops inside a
+ * minute, and the end of a replay closes that last one early: its candle holds only part of
+ * the trades and would read as a drop. Without bounds, every candle is kept.
+ */
+export function fullMinutes(minutes: Candle[], from?: number, to?: number): Candle[] {
+  return minutes.filter(
+    (candle) =>
+      (from === undefined || candle.time >= from) &&
+      (to === undefined || candle.time + 60_000 <= to),
+  );
+}
+
 export function quantile(sorted: number[], q: number): number | null {
   if (sorted.length === 0) return null;
   const position = (sorted.length - 1) * q;

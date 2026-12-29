@@ -170,9 +170,6 @@ export function SpreadView() {
         id="charts"
         intro="Each chart uses the same vertical scale. The gap has a point only for a second in which both exchanges traded; the basis holds its last value until USDT-USD trades again."
       >
-        {status.nothingToShow ? (
-          <p className="text-body text-ink-2">No data source: see the note at the top of the page.</p>
-        ) : null}
         <div className="grid grid-cols-[minmax(0,1fr)] gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
           {assets.map((asset) => (
             <GapChart
@@ -181,6 +178,7 @@ export function SpreadView() {
               basisCount={basis.length}
               domain={domain}
               recorded={recorded}
+              nothing={status.nothingToShow}
             />
           ))}
         </div>
@@ -215,11 +213,14 @@ function GapChart({
   basisCount,
   domain,
   recorded,
+  nothing,
 }: {
   asset: Asset;
   basisCount: number;
   domain: [number, number] | undefined;
   recorded: boolean;
+  /** No source at all: nothing is loading. */
+  nothing: boolean;
 }) {
   const { base, rows, data } = asset;
   const series = useMemo<LineSeries[]>(
@@ -301,11 +302,13 @@ function GapChart({
         domain={domain}
         ariaLabel={`Line chart of the price gap of ${base} between Coinbase and Binance in basis points, per second, with the USDT-USD basis.`}
         empty={
-          data.error
-            ? `The gap could not be loaded: ${data.error}.`
-            : data.loaded
-              ? `No second yet in which ${base} traded on both exchanges.`
-              : "Loading."
+          nothing
+            ? "No data source: see the note at the top of the page."
+            : data.error
+              ? `The gap could not be loaded: ${data.error}.`
+              : data.loaded
+                ? `No second yet in which ${base} traded on both exchanges.`
+                : `Loading the gap of ${base}.`
         }
       />
     </ChartFrame>

@@ -1,6 +1,6 @@
 "use client";
 
-import { fmtPrice } from "@/lib/format";
+import { fmtPrice, MISSING } from "@/lib/format";
 import { EXCHANGES, marketId, type MarketRef } from "@/lib/markets";
 import type { LastPrice } from "@/lib/store";
 
@@ -12,11 +12,14 @@ export function MarketPicker({
   markets,
   selected,
   prices,
+  known,
   onSelect,
 }: {
   markets: MarketRef[];
   selected: string;
   prices: Record<string, LastPrice>;
+  /** False while loading or after a failure: a missing price then says nothing about trades. */
+  known: boolean;
   onSelect: (id: string) => void;
 }) {
   return (
@@ -42,7 +45,7 @@ export function MarketPicker({
                   >
                     <span>{market.symbol}</span>
                     <span className="num font-normal text-ink-2">
-                      {price ? fmtPrice(price.price) : "no trade yet"}
+                      {price ? fmtPrice(price.price) : known ? "no trade yet" : MISSING}
                     </span>
                   </button>
                 );

@@ -53,11 +53,11 @@ export function StateNotice() {
     <aside
       role="note"
       aria-label={title}
-      className="mt-6 flex w-fit max-w-full gap-3 rounded-panel border border-axis px-4 py-3"
+      className="mt-6 flex w-fit max-w-full gap-3 rounded-panel border border-axis px-4 py-3 xl:mt-0"
       data-notice={status.mode}
     >
       <span className="mt-[5px]">
-        <StatusMark mode={status.mode} />
+        <StatusMark mode={status.nothingToShow ? "none" : status.mode} />
       </span>
       <p className="max-w-[58ch] text-body">
         <span className="font-semibold">{title}.</span> {body}

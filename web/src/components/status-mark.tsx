@@ -1,17 +1,22 @@
 import type { Mode } from "@/lib/store";
 
-export const MODE_WORD: Record<Mode, string> = {
+/** What a visitor sees: the mode of the store, or "none" when it has nothing at all to show. */
+export type Shown = Mode | "none";
+
+export const MODE_WORD: Record<Shown, string> = {
   connecting: "Connecting",
   live: "Live",
   stale: "Stale",
   recorded: "Recorded session",
+  none: "No data",
 };
 
 /**
  * A state is always an icon and a word, never a colour alone: a disc for live, a triangle
- * for stale, a tape reel for recorded (not a severity, so it stays in ink).
+ * for stale, a tape reel for recorded (not a severity, so it stays in ink), a dashed ring while
+ * connecting or when there is no source.
  */
-export function StatusMark({ mode, size = 12 }: { mode: Mode; size?: number }) {
+export function StatusMark({ mode, size = 12 }: { mode: Shown; size?: number }) {
   const common = {
     width: size,
     height: size,

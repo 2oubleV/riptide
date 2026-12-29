@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo } from "react";
 
+import { WAITING } from "@/lib/env";
 import {
   fmtBps,
   fmtDateTime,
@@ -23,7 +24,7 @@ import {
   quoteOf,
 } from "@/lib/markets";
 import type { Candle, Interval } from "@/lib/schemas";
-import { minuteSeries, slots as toSlots } from "@/lib/series";
+import { fullMinutes, median, minuteSeries, slots as toSlots } from "@/lib/series";
 
 import { ChartFrame, Legend, TableView, type LegendItem } from "../charts/chart-frame";
 import { MarketChart } from "../charts/market-chart";
@@ -93,7 +94,14 @@ export function LiveMarket() {
   );
 
   const lastSecond: Candle | undefined = data.s1[data.s1.length - 1];
-  const lastMinute: Candle | undefined = data.m1[data.m1.length - 1];
+  // A recording starts and stops inside a minute: those two candles hold part of their trades.
+  const whole = useMemo(
+    () => fullMinutes(data.m1, status.session?.data_from, status.session?.data_to),
+    [data.m1, status.session],
+  );
+  const lastMinute: Candle | undefined = whole[whole.length - 1];
+  const before = whole.slice(0, -1);
+  const usualTrades = median(before.map((candle) => candle.trade_count));
   const reference = lastSecond?.close ?? prices[selection.market]?.price ?? null;
   const decimals = reference === null ? 2 : priceDecimals(reference);
   const recorded = status.mode === "recorded";
@@ -112,14 +120,19 @@ export function LiveMarket() {
     { label: "Anomaly flag, with its z score", color: "var(--ink)", mark: "dot" },
   ];
 
-  let overlay: string | null = null;
-  if (slots.length === 0) {
-    if (status.mode === "connecting") overlay = "Looking for the gateway.";
-    else if (status.nothingToShow) overlay = "No data source: see the note above.";
-    else if (!data.loaded) overlay = "Loading the candles of this market.";
-    else if (data.error) overlay = `The candles could not be loaded: ${data.error}.`;
-    else overlay = "No candle yet for this market: no trade has been aggregated.";
+  /** Why a part of the page is empty, or null once it has loaded and is simply empty. */
+  function missing(what: string, loaded: boolean, error: string | null): string | null {
+    if (status.mode === "connecting") return WAITING + ".";
+    if (status.nothingToShow) return "No data source: see the note at the top of the page.";
+    if (!loaded) return `Loading the ${what}.`;
+    if (error) return `The ${what} could not be loaded: ${error}.`;
+    return null;
   }
+  const overlay =
+    slots.length > 0
+      ? null
+      : (missing("candles", data.loaded, data.error) ??
+        "No candle yet for this market: no trade has been aggregated.");
 
   return (
     <>
@@ -128,6 +141,7 @@ export function LiveMarket() {
           markets={markets}
           selected={selection.market}
           prices={prices}
+          known={data.loaded && data.error === null}
           onSelect={(id) => store.select({ market: id })}
         />
       </div>
@@ -146,15 +160,20 @@ export function LiveMarket() {
               </>
             ) : (
               <>
-                <code>candles_1s</code>, no candle yet
+                <code>candles_1s</code>, no candle
               </>
             )
           }
         />
         <Figure
           name="minute-trades"
-          label="Trades in the last closed minute"
+          label={recorded ? "Trades in the last full minute" : "Trades in the last closed minute"}
           value={lastMinute ? fmtInt(lastMinute.trade_count) : MISSING}
+          note={
+            before.length >= 3
+              ? `${fmtInt(usualTrades)} is the median of the ${fmtInt(before.length)} candles before`
+              : undefined
+          }
           source={
             <>
               <code>candles_1m</code>
@@ -297,7 +316,7 @@ export function LiveMarket() {
               label={`Candlestick chart of ${market.symbol} on ${venue}, ${interval === "1s" ? "one candle per second" : "one candle per minute"}, with the volume of each candle below.`}
             />
             {overlay ? (
-              <p className="pointer-events-none absolute inset-x-0 top-[150px] px-6 text-center text-body text-ink-2">
+              <p className="pointer-events-none absolute inset-x-0 top-[150px] z-10 px-6 text-center text-body text-ink-2">
                 {overlay}
               </p>
             ) : null}
@@ -312,7 +331,14 @@ export function LiveMarket() {
           intro="The newest trades of this market, as the store received them."
         >
           <div className="panel">
-            <Tape trades={data.trades} decimals={decimals} rows={TAPE_ROWS} />
+            <Tape
+              trades={data.trades}
+              decimals={decimals}
+              rows={TAPE_ROWS}
+              empty={
+                missing("trades", data.loaded, data.error) ?? "No trade yet on this market."
+              }
+            />
           </div>
           <p className="source-line mt-2">
             <code>trades</code> through <code>GET /trades/recent</code>
@@ -331,11 +357,8 @@ export function LiveMarket() {
           <div className="panel">
             {flags.length === 0 ? (
               <p className="px-4 py-6 text-body text-ink-2">
-                {anomalies.error
-                  ? `The flags could not be loaded: ${anomalies.error}.`
-                  : !anomalies.loaded
-                    ? "Loading the flags."
-                    : `No flag on ${market.symbol} in the stored data. A flag needs at least 30 samples, a z score of 4 or more, and a move of at least 2 basis points.`}
+                {missing("flags", anomalies.loaded, anomalies.error) ??
+                  `No flag on ${market.symbol} in the stored data. A flag needs at least 30 samples, a z score of 4 or more, and a move of at least 2 basis points.`}
               </p>
             ) : (
               <div className="scroll-x">

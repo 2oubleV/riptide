@@ -13,11 +13,10 @@ export const metadata: Metadata = {
 export default function Page() {
   return (
     <>
-      <PageHeader title="Pipeline">
+      <PageHeader title="Pipeline" notice={<StateNotice />}>
         How much data moves, how long a trade takes to become a row that can be queried, and
         where each stage stands, as the gateway reports it.
       </PageHeader>
-      <StateNotice />
       <PipelineView />
     </>
   );

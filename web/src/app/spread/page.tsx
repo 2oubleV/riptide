@@ -13,11 +13,10 @@ export const metadata: Metadata = {
 export default function Page() {
   return (
     <>
-      <PageHeader title="Cross exchange gap">
+      <PageHeader title="Cross exchange gap" notice={<StateNotice />}>
         For the four assets traded on both exchanges, the price gap between Coinbase and Binance
         each second, in basis points, next to the price of USDT in USD that explains most of it.
       </PageHeader>
-      <StateNotice />
       <SpreadView />
     </>
   );

@@ -1,13 +1,13 @@
 "use client";
 
-import { LINKS } from "@/lib/env";
+import { LINKS, WAITING } from "@/lib/env";
 import { fmtDateTime } from "@/lib/format";
 
 import { useStatus } from "./data-provider";
 
 /** When the newest data was written: the recording's end, or the metrics answer minus its age. */
 function lastRun(mode: string, asOf: number | null, ageMs: number | null): string {
-  if (asOf === null) return mode === "connecting" ? "looking for the gateway" : "unknown";
+  if (asOf === null) return mode === "connecting" ? WAITING.toLowerCase() : "unknown";
   if (mode === "recorded") return fmtDateTime(asOf) + " (recorded session)";
   if (ageMs === null) return "none in the store";
   if (mode === "stale") {
